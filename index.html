@@ -74,6 +74,8 @@ main{max-width:1200px;margin:auto;padding:20px max(4vw,16px) 56px}
 .btn svg{width:18px;height:18px}
 :focus-visible{outline:2.5px solid var(--red);outline-offset:2px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+#syncDot{width:12px;height:12px;border-radius:50%;background:var(--pos);flex:none}#syncDot.err{background:#e6a800}#syncDot.busy{background:var(--red);animation:fade 1s infinite alternate}
+.gdst{display:block;padding:12px 14px;border-radius:10px;background:var(--soft);border:1px solid var(--line);font-weight:600}.gdst.gd-err{border-color:#e6a800}
 .grid{display:grid;gap:14px}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:14px;align-items:start}
 .in{width:100%;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px;font-size:16px}
@@ -102,6 +104,7 @@ select.in{appearance:none;-webkit-appearance:none;background-image:linear-gradie
    <a href="#vermoegen" data-v="vermoegen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 10l9-6 9 6M5 10v9M19 10v9M9 10v9M15 10v9M3 21h18"/></svg>Vermögen</a>
    <a href="#tipps" data-v="tipps"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/></svg>Spartipps</a>
   </nav>
+  <a href="#daten" id="syncDot" class="hide" aria-label="Abgleich-Status"></a>
   <a class="gear" href="#daten" id="gear" aria-label="Daten &amp; Export"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 10l5 5 5-5M4 19h16"/></svg></a>
  </div>
 </header>
@@ -261,6 +264,10 @@ select.in{appearance:none;-webkit-appearance:none;background-image:linear-gradie
  <div class="h2"><span>Daten &amp; Export</span></div>
  <div class="two">
   <div class="card">
+   <h3 style="font-size:19px;margin-bottom:10px">Abgleich iPhone ↔ iPad (Google Drive)</h3>
+   <div id="gdbox"></div>
+  </div>
+  <div class="card">
    <h3 style="font-size:19px;margin-bottom:12px">Export</h3>
    <div class="grid">
     <button class="btn" data-act="pdf">PDF-Jahresbericht</button>
@@ -344,6 +351,7 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
  </div>
  <div class="act"><button class="btn bad" type="button" id="accDel">Löschen</button><div><button class="btn ghost" type="button" data-close>Abbrechen</button><button class="btn pri" type="submit">Speichern</button></div></div>
 </form></dialog>
+<dialog id="dChoose"><div class="dlg"><h3>Schon eine Datensicherung?</h3><p class="mut" style="margin:0">Hast du bereits eine Sicherung (.json), zum Beispiel aus einer früheren Version oder von einem anderen Gerät? Dann spiel sie <b>jetzt vor dem Verbinden</b> ein. Sie wird danach automatisch nach Google Drive hochgeladen und auf dem anderen Gerät übernommen.</p><div class="act" style="flex-direction:column;align-items:stretch"><button class="btn pri" id="chImp">Sicherung einspielen und verbinden</button><button class="btn" id="chGo">Ohne Sicherung verbinden</button><button class="btn" id="chNo" style="border-color:transparent">Abbrechen</button></div><input type="file" id="impPre" accept=".json,application/json" hidden></div></dialog>
 <dialog id="dAsk"><div class="dlg"><h3 id="askT"></h3><p class="mut" id="askM" style="margin:0"></p><div class="act"><div><button class="btn ghost" id="askNo">Abbrechen</button><button class="btn pri" id="askYes">OK</button></div></div></div></dialog>
 <div id="toast" role="status"><span id="toastT"></span><button id="toastU" class="hide">Rückgängig</button></div>
 
@@ -367,7 +375,7 @@ const EVERY={m:'monatlich',q:'vierteljährlich',h:'halbjährlich',y:'jährlich',
 const MON=['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];
 const MONL=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
 const uid=()=>Math.random().toString(36).slice(2,9)+Date.now().toString(36).slice(-4);
-const P=(name,amount,every,cat,month,x)=>Object.assign({id:uid(),name,amount,every,cat,month:month||1,start:'2026-01',end:'',note:''},x||{});
+const P=(name,amount,every,cat,month,x)=>Object.assign({id:'p-'+every+'-'+name.replace(/[^A-Za-z0-9]/g,'').slice(0,20),name,amount,every,cat,month:month||1,start:'2026-01',end:'',note:''},x||{});
 // Netto-Schätzung so, dass die Jahressumme aus Excel (36.980,45 €) erhalten bleibt
 const NET0=Math.round(36980.45/(3743*12+3743*0.8)*3743*100)/100;
 const SEED=()=>{const o={v:1,
@@ -395,13 +403,13 @@ const SEED=()=>{const o={v:1,
   P('Privathaftpflicht',68.24,'y','versich',1)
  ],
  inc:[P('Solaranlage (Einspeisung)',9,'m','solar'),P('Sonstiges',0,'m','sonst',1,{note:'offen für weitere Einnahmen'})],
- sal:[{id:uid(),from:'2026-01',brutto:3743,netto:NET0,label:'EKHN E7 Stufe 2',est:true}],
+ sal:[{id:'s-sal1',from:'2026-01',brutto:3743,netto:NET0,label:'EKHN E7 Stufe 2',est:true}],
  wg:{pct:80,month:11,net:{}},
  assets:[],debts:[],
  set:{startBal:0,nextStep:''},ui:{year:2026,month:new Date().getMonth()+1}};
  const tr=o.out.find(p=>p.name.startsWith('Trade')),ek=o.out.find(p=>p.name==='Easykredit'),js=o.out.find(p=>p.name.startsWith('Jan')),kr=o.out.find(p=>p.name==='Kredit');
- o.assets=[{id:uid(),name:'Trade Republic',value:5500,date:'2026-10-01',pos:tr.id}];
- o.debts=[{id:uid(),name:'Easykredit',value:15000,date:'2026-10-01',rate:445,rateP:'',pos:ek.id},
+ o.assets=[{id:'a-tr',name:'Trade Republic',value:5500,date:'2026-10-01',pos:tr.id}];
+ o.debts=[{id:'d-ek',name:'Easykredit',value:15000,date:'2026-10-01',rate:445,rateP:'',pos:ek.id},
   {id:uid(),name:'Jan Škoda (Black Pearl)',value:15050,date:'2026-12-04',rate:275,rateP:0,pos:js.id},
   {id:uid(),name:'Kredit',value:'',date:'2026-12-04',rate:930.4,rateP:'',pos:kr.id}];
  return o};
@@ -413,7 +421,7 @@ const DB={db:null,
   try{const q=this.db.transaction('kv').objectStore('kv').get('state');q.onsuccess=()=>res(q.result||null);q.onerror=()=>res(null)}catch(e){res(null)}})},
  put(s){return new Promise(res=>{const j=JSON.parse(JSON.stringify(s));if(!this.db){try{localStorage.setItem('haushalt',JSON.stringify(j))}catch(e){}res();return}
   try{const t=this.db.transaction('kv','readwrite');t.objectStore('kv').put(j,'state');t.oncomplete=()=>res();t.onerror=()=>res()}catch(e){res()}})}};
-let S=null,saveT=null;const save=()=>{clearTimeout(saveT);saveT=setTimeout(()=>DB.put(S),120)};
+let S=null,saveT=null;const save=()=>{clearTimeout(saveT);saveT=setTimeout(()=>{if(typeof gdTrack==='function')gdTrack();DB.put(S);if(typeof gdKick==='function')gdKick()},120)};
 
 /* ================= Hilfen ================= */
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
@@ -608,7 +616,7 @@ function renderTips(Y){const T=tips(Y);let sum=0;
  $('#tips').innerHTML=T.map((t,i)=>{if(t.sv)sum+=t.sv[1];return `<article class="tip${t.hot?' hot':''}"><h4>${t.t}</h4><p>${t.p}</p>${t.sv?`<div class="sv">${esc(t.sv[0])}: <span class="pos num">${esc(eur0(t.sv[1]))} / Jahr</span></div>`:''}<div class="links">${(t.links||[]).map(lk).join('')}${t.btn?`<button class="btn pri" data-tip="${i}">${esc(t.btn.t)}</button>`:''}</div></article>`}).join('');
  $('#tipSum').textContent='Rechenbeispiele zusammen ≈ '+eur0(sum)+' / Jahr';tipsCache=T}
 let tipsCache=[];
-function renderData(){const f=$('#setForm');f.elements.startBal.value=S.set.startBal;f.elements.nextStep.value=S.set.nextStep||'';
+function renderData(){gdCard();const f=$('#setForm');f.elements.startBal.value=S.set.startBal;f.elements.nextStep.value=S.set.nextStep||'';
  if(navigator.storage&&navigator.storage.estimate)navigator.storage.estimate().then(e=>{$('#store').textContent=`Belegt ca. ${n2((e.usage||0)/1048576,2)} MB von ${n2((e.quota||0)/1048576,0)} MB verfügbar.`+(persisted?' Dauerhafter Speicher aktiv.':'')}).catch(()=>{})}
 let persisted=false;
 function render(){
@@ -679,11 +687,11 @@ document.addEventListener('click',e=>{
  const tp=e.target.closest('[data-tip]');if(tp){const T=tipsCache[+tp.dataset.tip];if(T&&T.btn){T.btn.f();save();render();toast('Übernommen')}return}
  const a=e.target.closest('[data-act]');if(!a)return;const act=a.dataset.act;
  ({addout:()=>openPos('out'),addin:()=>openPos('inc'),addsal:()=>openSal(),addasset:()=>openAcc('a'),adddebt:()=>openAcc('d'),pdf:makePDF,csvpos:csvPos,csvmon:csvMon,backup,
-  reset:()=>ask('Auf Excel-Stand zurücksetzen?','Alle Einträge werden durch die Werte aus „Kosten_Bojanic.xlsx“ ersetzt. Vorher am besten eine Sicherung exportieren.').then(ok=>{if(ok){S=normalize(SEED());save();render();toast('Zurückgesetzt')}})}[act]||(()=>{}))();
+  reset:()=>ask('Auf Excel-Stand zurücksetzen?','Alle Einträge werden durch die Werte aus „Kosten_Bojanic.xlsx“ ersetzt. Vorher am besten eine Sicherung exportieren.').then(ok=>{if(ok){S=Object.assign(normalize(SEED()),{gd:S.gd,del:S.del||{},edited:true});save();render();toast('Zurückgesetzt')}})}[act]||(()=>{}))();
 });
 ['#oq','#oc'].forEach(s=>$(s).addEventListener('input',renderOut));
 $('#imp').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;try{const j=JSON.parse(await file.text());if(!Array.isArray(j.out)||!Array.isArray(j.sal))throw 0;
- if(await ask('Sicherung einspielen?',`${j.out.length} Ausgaben aus „${file.name}“ ersetzen die aktuellen Daten.`)){S=normalize(j);save();render();toast('Sicherung eingespielt')}}catch(err){toast('Datei ist keine gültige Sicherung')}e.target.value=''});
+ if(await ask('Sicherung einspielen?',`${j.out.length} Ausgaben aus „${file.name}“ ersetzen die aktuellen Daten.`)){applyBackup(j);save();render();toast('Sicherung eingespielt')}}catch(err){toast('Datei ist keine gültige Sicherung')}e.target.value=''});
 addEventListener('hashchange',()=>{render();scrollTo(0,0)});
 
 /* ================= Export ================= */
@@ -704,7 +712,7 @@ function csvPos(){const R=[['Art','Bezeichnung','Kategorie','Betrag (EUR)','Rhyt
 function csvMon(){const Y=year(S.ui.year);const R=[['Monat','Gehalt netto','Weihnachtsgeld','Weitere Einnahmen','Einnahmen gesamt','Ausgaben','davon Sparen','Saldo','Kontostand']];
  for(const x of Y.M)R.push([MONL[x.m-1]+' '+Y.y,de(x.sal),de(x.wg),de(x.oth),de(x.inc),de(x.out),de(x.save),de(x.net),de(x.bal)]);
  R.push(['Summe',de(Y.sal),de(Y.wg.net),de(Y.oth),de(Y.inc),de(Y.out),de(Y.save),de(Y.net),'']);deliver(csv(R),`Haushalt_Monatsplan_${Y.y}.csv`)}
-function backup(){deliver(new Blob([JSON.stringify(S,null,1)],{type:'application/json'}),`Haushalt_Sicherung_${stamp()}.json`)}
+function backup(){deliver(new Blob([JSON.stringify(Object.assign({},S,{gd:null}),null,1)],{type:'application/json'}),`Haushalt_Sicherung_${stamp()}.json`)}
 function loadJsPDF(){return new Promise((res,rej)=>{if(window.jspdf)return res(window.jspdf);const add=(src,next)=>{const s=document.createElement('script');s.src=src;s.onload=()=>window.jspdf?res(window.jspdf):next();s.onerror=next;document.head.appendChild(s)};
  add('jspdf.umd.min.js',()=>add('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js',()=>rej(new Error('jsPDF'))))})}
 function imgData(src,size){return new Promise(res=>{const i=new Image();i.onload=()=>{try{const c=document.createElement('canvas');c.width=c.height=size;c.getContext('2d').drawImage(i,0,0,size,size);res(c.toDataURL('image/png'))}catch(e){res(null)}};i.onerror=()=>res(null);i.src=src})}
@@ -751,6 +759,124 @@ async function makePDF(){toast('PDF wird erstellt …');let J;try{J=await loadJs
  const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);mut();doc.setFontSize(8);doc.text('Haushalt Bojanic',M,290);doc.text(`Seite ${i} von ${n}`,W-M,290,{align:'right'})}
  deliver(doc.output('blob'),`Haushalt_Bojanic_${Y.y}.pdf`)}
 
+
+/* ================= Abgleich iPhone ↔ iPad über Google Drive (wie Geldverteiler/Trockenbau) =================
+   Daten liegen verschlüsselt (AES-256-GCM, Abgleich-Passwort, PBKDF2 600.000 Runden) im versteckten
+   App-Ordner von Google Drive. Zusammenführen pro Eintrag: neuere Änderung gewinnt (_u), Löschungen über Grabsteine (S.del). */
+const GD={tok:null,exp:0,busy:false,err:'',last:0,keys:{},salt:null,tm:null,snap:null,info:'',again:false};
+const GSC='https://www.googleapis.com/auth/drive.appdata',GAPI='https://www.googleapis.com/drive/v3/files',GUP='https://www.googleapis.com/upload/drive/v3/files',GFILE='hh-daten.bin';
+const GCOL=['out','inc','sal','assets','debts'],GOBJ=['wg','set'];
+const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){return null}};
+const ss=(k,v)=>{try{if(v===undefined)return sessionStorage.getItem(k);sessionStorage.setItem(k,v)}catch(e){return null}};
+const gdAvail=()=>/github\.io$/.test(location.hostname)||/^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+const gdRedir=()=>location.origin+location.pathname.replace(/index\.html$/,'');
+const gdCid=()=>ls('gd_cid')||'';
+const gdOn=()=>gdAvail()&&!!gdCid()&&!!(S&&S.gd&&S.gd.pw);
+function gdTokLoad(){try{const o=JSON.parse(ls('gd_tok')||'null');if(o&&o.e>Date.now()){GD.tok=o.t;GD.exp=o.e;return true}}catch(e){}GD.tok=null;return false}
+function gdTokClear(){GD.tok=null;GD.exp=0;ls('gd_tok',null)}
+// Rückkehr von der Google-Anmeldung (#access_token=… in der Adresse)
+(function(){const h=location.hash||'';if(h.indexOf('access_token=')<0&&h.indexOf('error=')<0)return;
+ const q=new URLSearchParams(h.slice(1));try{history.replaceState(null,'',location.pathname+location.search+'#daten')}catch(e){}
+ const st=ss('gd_st')||'';if(!st||q.get('state')!==st){GD.err='Anmeldung abgelehnt (Sicherheitsprüfung)';return}
+ if(q.get('access_token')&&String(q.get('scope')||GSC).indexOf('drive.appdata')>-1){ls('gd_tok',JSON.stringify({t:q.get('access_token'),e:Date.now()+((+q.get('expires_in')||3600)-120)*1000}));GD.err=''}
+ else{const e=q.get('error')||'';GD.err=/login_required|interaction_required|consent_required/.test(e)?'need':e==='access_denied'?'Zugriff wurde abgelehnt':'Google-Fehler: '+e}
+})();
+async function gdAuth(silent){const cid=gdCid();if(!cid)return toast('Bitte zuerst die Google-Client-ID eintragen');
+ const st=Math.random().toString(36).slice(2)+Date.now().toString(36);ss('gd_st',st);ss('gd_tried','1');
+ const q={client_id:cid,redirect_uri:gdRedir(),response_type:'token',scope:GSC,include_granted_scopes:'true',state:st,prompt:silent?'none':'select_account'};
+ if(S)await DB.put(S);location.assign('https://accounts.google.com/o/oauth2/v2/auth?'+new URLSearchParams(q).toString())}
+// Änderungen pro Eintrag mit Zeitstempel versehen (läuft bei jedem Speichern)
+function gdTrack(){if(!S)return 0;const now=Date.now(),old=GD.snap,n={};let chg=0;S.del=S.del||{};
+ const strip=o=>{const c=Object.assign({},o);delete c._u;return JSON.stringify(c)};
+ for(const c of GCOL)for(const r of S[c]||[]){const k=c+':'+r.id,j=strip(r);n[k]=j;if(old&&old[k]!==j){r._u=now;chg++}else if(r._u==null)r._u=0}
+ for(const o of GOBJ){const j=strip(S[o]||{});n['@'+o]=j;if(old&&old['@'+o]!==j){S[o]._u=now;chg++}else if(S[o]._u==null)S[o]._u=0}
+ if(old)for(const k of Object.keys(old))if(k[0]!=='@'&&!(k in n)){S.del[k]=now;chg++}
+ if(chg)S.edited=true;GD.snap=n;return chg}
+function gdMergeArr(a,b,pref,del){const m=new Map();
+ for(const r of [...(a||[]),...(b||[])]){const x=m.get(r.id);if(!x||(r._u||0)>(x._u||0))m.set(r.id,r)}
+ return [...m.values()].filter(r=>{const t=del[pref+r.id];return !(t&&t>=(r._u||0))})}
+function gdMerge(L,R){const del={};for(const d of [L.del||{},R.del||{}])for(const k of Object.keys(d))del[k]=Math.max(del[k]||0,d[k]);
+ const M=Object.assign({},R,L);M.del=del;for(const c of GCOL)M[c]=gdMergeArr(L[c],R[c],c+':',del);
+ for(const o of GOBJ){const a=L[o]||{},b=R[o]||{};M[o]=Object.assign({},(b._u||0)>(a._u||0)?b:a)}
+ M.ui=L.ui;M.gd=L.gd;M.edited=L.edited||R.edited;const cut=Date.now()-400*864e5;for(const k of Object.keys(del))if(del[k]<cut)delete del[k];return M}
+const b64=u=>btoa(String.fromCharCode(...u));
+async function gdKeyFor(salt){const k=b64(salt);if(GD.keys[k])return GD.keys[k];
+ const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(S.gd.pw),'PBKDF2',false,['deriveKey']);
+ return GD.keys[k]=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+async function gdEnc(u8){if(!GD.salt)GD.salt=crypto.getRandomValues(new Uint8Array(16));const key=await gdKeyFor(GD.salt),iv=crypto.getRandomValues(new Uint8Array(12));
+ const c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,u8)),o=new Uint8Array(32+c.length);
+ o.set(new TextEncoder().encode('HHS1'),0);o.set(GD.salt,4);o.set(iv,20);o.set(c,32);return o}
+async function gdDec(u8){if(new TextDecoder().decode(u8.slice(0,4))!=='HHS1')throw {code:'fmt'};
+ try{const key=await gdKeyFor(u8.slice(4,20));return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:u8.slice(20,32)},key,u8.slice(32)))}catch(e){throw {code:'pw'}}}
+async function gdFetch(u,o={}){o.headers=Object.assign({Authorization:'Bearer '+GD.tok},o.headers||{});const r=await fetch(u,o);
+ if(r.status===401){gdTokClear();throw {code:'auth'}}if(!r.ok)throw {code:'http',status:r.status};return r}
+async function gdList(){const r=await gdFetch(GAPI+'?spaces=appDataFolder&pageSize=1000&fields=files(id,name,modifiedTime)');return (await r.json()).files||[]}
+async function gdGet(id){const r=await gdFetch(GAPI+'/'+id+'?alt=media');return new Uint8Array(await r.arrayBuffer())}
+async function gdPut(u8,id){
+ if(id)return (await gdFetch(GUP+'/'+id+'?uploadType=media&fields=id',{method:'PATCH',headers:{'Content-Type':'application/octet-stream'},body:u8})).json();
+ const b='hh'+Math.random().toString(36).slice(2),body=new Blob(['--'+b+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify({name:GFILE,parents:['appDataFolder']})+'\r\n--'+b+'\r\nContent-Type: application/octet-stream\r\n\r\n',u8,'\r\n--'+b+'--\r\n']);
+ return (await gdFetch(GUP+'?uploadType=multipart&fields=id',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+b},body})).json()}
+const gdStrip=o=>{const c=JSON.parse(JSON.stringify(o));delete c.gd;delete c.ui;delete c.edited;delete c.fresh;delete c.preImp;return c};
+async function gdSync(manual){
+ if(!gdOn())return;
+ if(!gdTokLoad()){GD.err=GD.err||'need';gdStat();if(manual)gdAuth(false);return}
+ if(GD.busy){GD.again=true;return}
+ if(!navigator.onLine){GD.info='Offline – Abgleich folgt, sobald Internet da ist';gdStat();return}
+ GD.busy=true;GD.err='';GD.info='Abgleich läuft …';gdStat();
+ try{
+  gdTrack();await DB.put(S);
+  const files=await gdList(),meta=files.find(f=>f.name===GFILE);let remote=null;
+  if(meta)remote=JSON.parse(new TextDecoder().decode(await gdDec(await gdGet(meta.id))));
+  let mode='merge';
+  if(remote&&ls('gd_synced')!=='1'){ // erster Abgleich dieses Geräts
+   if(S.preImp)mode='merge';
+   else if(S.fresh&&!S.edited)mode='take';
+   else mode=await ask('Daten vom anderen Gerät übernehmen?','In Google Drive liegen schon Haushaltsdaten. „OK“ ersetzt die Daten auf diesem Gerät durch die aus Google Drive. „Abbrechen“ führt beide zusammen (Einträge können dann doppelt vorkommen).')?'take':'merge'}
+  const local=JSON.parse(JSON.stringify(S)),M=!remote?local:mode==='take'?Object.assign(remote,{ui:local.ui,gd:local.gd,edited:true}):gdMerge(local,remote),mj=JSON.stringify(gdStrip(M));
+  if(mj!==JSON.stringify(gdStrip(local))){const open=[...document.querySelectorAll('dialog')].some(d=>d.open);S=M;GD.snap=null;gdTrack();await DB.put(S);if(!open)render();GD.info='Neue Daten vom anderen Gerät übernommen'}
+  if(!remote||mj!==JSON.stringify(gdStrip(remote)))await gdPut(await gdEnc(new TextEncoder().encode(JSON.stringify(gdStrip(S)))),meta&&meta.id);
+  GD.last=Date.now();ls('gd_last',String(GD.last));ls('gd_synced','1');if(S.preImp){delete S.preImp;DB.put(S)}if(GD.info==='Abgleich läuft …')GD.info='';if(manual)toast('Abgleich fertig');
+ }catch(e){GD.info='';GD.err=e&&e.code==='auth'?'need':e&&e.code==='pw'?'Das Abgleich-Passwort passt nicht zu den Daten in Google Drive.':e&&e.code==='fmt'?'Unbekanntes Datenformat in Google Drive.':e&&e.code==='http'?'Google Drive antwortet nicht (Fehler '+e.status+'). Neuer Versuch folgt.':'Abgleich fehlgeschlagen. Neuer Versuch folgt.';
+  if(GD.err!=='need'&&!(e&&(e.code==='pw'||e.code==='fmt'))){clearTimeout(GD.tm);GD.tm=setTimeout(()=>gdSync(),60000)}}
+ GD.busy=false;gdStat();if(GD.again){GD.again=false;gdKick(1500)}
+}
+function gdKick(ms){if(!gdOn())return;clearTimeout(GD.tm);GD.tm=setTimeout(()=>gdSync(),ms==null?15000:ms)}
+function gdStatusText(){if(!gdOn())return '';if(GD.busy)return 'Abgleich mit Google Drive läuft …';
+ if(GD.err==='need')return 'Abgleich pausiert: Google-Anmeldung nötig. Tippen zum Verbinden.';if(GD.err)return GD.err;if(GD.info)return GD.info;
+ const l=GD.last||+(ls('gd_last')||0);return l?'Abgleich aktuell ('+new Date(l).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' Uhr)':'Abgleich eingerichtet – erster Abgleich folgt.'}
+function gdStat(){const e=$('#gdst');if(e){e.textContent=gdStatusText();e.className='gdst '+(GD.err?'gd-err':'gd-ok')}const d=$('#syncDot');if(d){d.classList.toggle('hide',!gdOn());d.classList.toggle('err',!!GD.err);d.classList.toggle('busy',GD.busy);d.title=gdStatusText()}}
+function gdCard(){const box=$('#gdbox');if(!box)return;
+ if(!gdAvail()){box.innerHTML='<p class="small mut" style="margin:0">Der Abgleich funktioniert nur in der installierten Version (GitHub, Symbol auf dem Home-Bildschirm). Sicherung und Import unten gehen überall.</p>';return}
+ if(gdOn()){box.innerHTML=`<button class="gdst gd-ok" id="gdst" data-act="gdtap" style="width:100%;text-align:left;cursor:pointer;color:inherit;font:inherit"></button>
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));margin-top:10px"><button class="btn pri" data-act="gdsync">Jetzt abgleichen</button><button class="btn" data-act="gdauth">Google neu verbinden</button><button class="btn" data-act="gdoff">Abgleich ausschalten</button><button class="btn bad" data-act="gdwipe">Daten in Drive löschen</button></div>
+  <p class="small mut" style="margin:10px 0 0">Läuft automatisch beim Öffnen der App und kurz nach jeder Änderung, wenn Internet da ist. Die Daten liegen verschlüsselt in einem versteckten App-Ordner deines Google Drive; Google kann sie nicht lesen.</p>`;gdStat();return}
+ box.innerHTML=`<p class="small mut" style="margin:0 0 12px">Damit iPhone und iPad dieselben Daten haben. Auf jedem Gerät einmal einrichten – mit derselben Client-ID, demselben Google-Konto und demselben Abgleich-Passwort.</p>
+  <form class="form" id="gdForm"><label class="w">Google-Client-ID<input class="in" name="cid" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="123456-abc….apps.googleusercontent.com"></label>
+  <label class="w">Abgleich-Passwort (mind. 10 Zeichen, auf beiden Geräten gleich)<input class="in" name="pw" type="password" autocomplete="new-password"></label>
+  <div class="w"><button class="btn pri" type="submit">Mit Google Drive verbinden</button></div></form>
+  <p class="small mut" style="margin:12px 0 0">In der Google Cloud Console beim Client als Weiterleitungs-URI eintragen:<br><b style="color:var(--ink);overflow-wrap:anywhere">${esc(gdRedir())}</b></p>`;
+ $('#gdForm').elements.cid.value=gdCid();
+ $('#gdForm').addEventListener('submit',async e=>{e.preventDefault();const f=e.target,cid=f.elements.cid.value.replace(/\s+/g,''),pw=f.elements.pw.value;
+  if(!/^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$/i.test(cid))return toast('Die Client-ID endet auf .apps.googleusercontent.com – bitte prüfen');
+  if(pw.length<10)return toast('Abgleich-Passwort: mindestens 10 Zeichen');
+  const ch=await chooseBackup();if(!ch)return;
+  if(ch==='imp'){const j=await pickBackup();if(j===null)return toast('Keine Datei gewählt – Verbinden abgebrochen');if(j===false)return toast('Datei ist keine gültige Sicherung – Verbinden abgebrochen');
+   applyBackup(j);S.fresh=false;S.edited=true;S.preImp=true;GD.snap=null;gdTrack();await DB.put(S);render();toast('Sicherung eingespielt – jetzt wird mit Google verbunden')}
+  ls('gd_cid',cid);ls('gd_on','1');S.gd={pw};GD.keys={};GD.salt=null;GD.err='';await DB.put(S);gdAuth(false)})}
+
+// Vor dem Verbinden: vorhandene JSON-Sicherung zuerst einspielen?
+const chooseBackup=()=>new Promise(res=>{const d=$('#dChoose');d.showModal();const done=v=>{d.close();res(v)};$('#chImp').onclick=()=>done('imp');$('#chGo').onclick=()=>done('go');$('#chNo').onclick=()=>done(null);d.oncancel=()=>res(null)});
+const pickBackup=()=>new Promise(res=>{const i=$('#impPre');i.value='';let fin=false;const end=v=>{if(fin)return;fin=true;res(v)};
+ i.onchange=async()=>{const f=i.files[0];if(!f)return end(null);try{const j=JSON.parse(await f.text());end(j&&Array.isArray(j.out)&&Array.isArray(j.sal)?j:false)}catch(e){end(false)}};i.oncancel=()=>end(null);i.click()});
+function applyBackup(j){S=Object.assign(normalize(j),{gd:S.gd,del:S.del||{},edited:true});delete S.fresh}
+async function gdOff(){if(!await ask('Abgleich ausschalten?','Auf diesem Gerät wird nicht mehr abgeglichen. Die Daten auf dem Gerät bleiben erhalten.'))return;ls('gd_on',null);gdTokClear();S.gd=null;save();gdCard();gdStat()}
+async function gdWipe(){if(!gdTokLoad())return toast('Bitte zuerst mit Google verbinden');
+ if(!await ask('Abgleich-Daten in Google Drive löschen?','Die verschlüsselte Haushalts-Datei im App-Ordner wird gelöscht. Die Daten auf den Geräten bleiben erhalten.'))return;
+ try{for(const f of (await gdList()).filter(f=>f.name===GFILE))await gdFetch(GAPI+'/'+f.id,{method:'DELETE'});toast('Abgleich-Daten in Google Drive gelöscht')}catch(e){toast('Löschen fehlgeschlagen')}}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act^="gd"]');if(!b)return;const act=b.dataset.act;if(act==='gdsync')gdSync(true);else if(act==='gdauth')gdAuth(false);else if(act==='gdoff')gdOff();else if(act==='gdwipe')gdWipe();else if(act==='gdtap')GD.err==='need'||!gdTokLoad()?gdAuth(false):gdSync(true)});
+addEventListener('online',()=>gdKick(2000));
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&gdOn()){if(GD.last&&Date.now()-GD.last<60000)return;gdTokLoad()?gdKick(1000):gdStat()}});
+
 /* ================= Start ================= */
 function migrate(o){ // v2: Steuerkredit, Hauskredit-Laufzeit, Haus (Angaben vom 04.12.2026)
  if(o.mig2)return o;
@@ -758,14 +884,15 @@ function migrate(o){ // v2: Steuerkredit, Hauskredit-Laufzeit, Haus (Angaben vom
  const ekd=o.debts.find(d=>/easykredit/i.test(d.name));if(ekd){ekd.name='Steuerkredit';ekd.rate=579;ekd.value='';ekd.end='2036-02';ekd.balloon=0}
  const kd=o.debts.find(d=>/^kredit$/i.test(d.name));if(kd){kd.name='Hauskredit';kd.end='2033-08';kd.balloon=27000;if(!kd.rate)kd.rate=930.4}
  const kp=o.out.find(p=>/^kredit$/i.test(p.name));if(kp){kp.name='Hauskredit';kp.note=kp.note||'läuft bis 31.08.2033, danach 27.000 € Restschuld'}
- if(!o.assets.some(a=>/haus|immobil/i.test(a.name)))o.assets.unshift({id:uid(),name:'Haus',value:850000,date:'2026-12-04',pos:''});
+ if(!o.assets.some(a=>/haus|immobil/i.test(a.name)))o.assets.unshift({id:'a-haus',name:'Haus',value:850000,date:'2026-12-04',pos:''});
  o.mig2=true;return o}
 function normalize(j){const d=SEED();const o=Object.assign(d,j);o.wg=Object.assign(SEED().wg,j.wg||{});o.wg.net=o.wg.net||{};o.set=Object.assign(SEED().set,j.set||{});o.ui=Object.assign(SEED().ui,j.ui||{});
  for(const k of ['out','inc','sal','assets','debts'])if(!Array.isArray(o[k]))o[k]=[];return migrate(o)}
-(async()=>{await DB.open();let s=await DB.get();if(!s||!s.out){s=SEED()}S=normalize(s);await DB.put(S);
+(async()=>{await DB.open();let s=await DB.get();if(!s||!s.out){s=SEED();s.fresh=true}S=normalize(s);S.del=S.del||{};gdTrack();await DB.put(S);
  try{if(navigator.storage&&navigator.storage.persist)persisted=await navigator.storage.persist()}catch(e){}
  render();if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
- window.__hh={year:y=>year(y),wealth:()=>wealth(),tips:y=>tips(year(y)).map(t=>t.t),get S(){return S},payoffYM,ymS};})();
+ gdStat();if(gdOn()){if(gdTokLoad())setTimeout(()=>gdSync(),600);else if(navigator.onLine&&!GD.err&&!ss('gd_tried')&&ls('gd_on')==='1')gdAuth(true);else{GD.err=GD.err||'need';gdStat()}}
+ window.__hh={sync:()=>gdSync(true),year:y=>year(y),wealth:()=>wealth(),tips:y=>tips(year(y)).map(t=>t.t),get S(){return S},payoffYM,ymS};})();
 }
 </script>
 </body>
